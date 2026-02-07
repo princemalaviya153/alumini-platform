@@ -1,0 +1,451 @@
+// This is your Prisma schema file
+// Learn more: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// CORE MODELS
+// ============================================================================
+
+model User {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  role         UserRole
+  isVerified   Boolean   @default(false) @map("is_verified")
+  isActive     Boolean   @default(true) @map("is_active")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  lastLogin    DateTime? @map("last_login")
+  
+  // OAuth
+  googleId     String?   @unique @map("google_id")
+  linkedinId   String?   @unique @map("linkedin_id")
+  
+  // Relations
+  alumni       Alumni?
+  employer     Employer?
+  eventsCreated Event[]
+  auditLogs    AuditLog[]
+  
+  @@index([email])
+  @@index([role])
+  @@map("users")
+}
+
+model Alumni {
+  id                String   @id @default(uuid())
+  userId            String   @unique @map("user_id")
+  
+  // Personal
+  fullName          String   @map("full_name")
+  batchYear         String   @map("batch_year")
+  department        String
+  rollNumber        String?  @map("roll_number")
+  
+  // Professional
+  currentCompany    String?  @map("current_company")
+  currentPosition   String?  @map("current_position")
+  location          String?
+  bio               String?
+  
+  // Media
+  profilePictureUrl String?  @map("profile_picture_url")
+  resumeUrl         String?  @map("resume_url")
+  
+  // JSON fields
+  socialLinks       Json     @default("{}") @map("social_links")
+  skills            String[]
+  interests         String[]
+  privacySettings   Json     @default("{\"showEmail\":true,\"showPhone\":true,\"showLocation\":true,\"showCompany\":true}") @map("privacy_settings")
+  
+  // Mentorship
+  isMentor          Boolean  @default(false) @map("is_mentor")
+  mentorshipAreas   String[] @map("mentorship_areas")
+  
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+  
+  // Relations
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobApplications   JobApplication[]
+  donations         Donation[]
+  eventRegistrations EventRegistration[]
+  successStories    SuccessStory[]
+  connectionsInitiated Connection[] @relation("ConnectionRequester")
+  connectionsReceived  Connection[] @relation("ConnectionRecipient")
+  messagesSent      Message[] @relation("MessageSender")
+  messagesReceived  Message[] @relation("MessageRecipient")
+  
+  @@index([batchYear])
+  @@index([department])
+  @@index([currentCompany])
+  @@index([location])
+  @@map("alumni")
+}
+
+model Employer {
+  id            String   @id @default(uuid())
+  userId        String   @unique @map("user_id")
+  
+  companyName   String   @map("company_name")
+  industry      String
+  companySize   String?  @map("company_size")
+  website       String?
+  description   String?
+  logoUrl       String?  @map("logo_url")
+  
+  contactPerson String   @map("contact_person")
+  contactEmail  String   @map("contact_email")
+  contactPhone  String?  @map("contact_phone")
+  headquarters  String?
+  
+  isVerified    Boolean  @default(false) @map("is_verified")
+  
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  
+  // Relations
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobPosts      JobPost[]
+  
+  @@map("employers")
+}
+
+model JobPost {
+  id                      String          @id @default(uuid())
+  employerId              String          @map("employer_id")
+  
+  title                   String
+  description             String
+  location                String
+  jobType                 JobType         @map("job_type")
+  experienceLevel         ExperienceLevel @map("experience_level")
+  
+  salaryRange             String?         @map("salary_range")
+  currency                String          @default("INR")
+  
+  requiredSkills          String[]        @map("required_skills")
+  requiredQualifications  String[]        @map("required_qualifications")
+  responsibilities        String[]
+  
+  applicationDeadline     DateTime?       @map("application_deadline")
+  externalApplicationUrl  String?         @map("external_application_url")
+  
+  status                  JobStatus       @default(ACTIVE)
+  postedAt                DateTime        @default(now()) @map("posted_at")
+  expiresAt               DateTime        @map("expires_at")
+  
+  viewCount               Int             @default(0) @map("view_count")
+  applicationCount        Int             @default(0) @map("application_count")
+  
+  createdAt               DateTime        @default(now()) @map("created_at")
+  updatedAt               DateTime        @updatedAt @map("updated_at")
+  
+  // Relations
+  employer                Employer        @relation(fields: [employerId], references: [id], onDelete: Cascade)
+  applications            JobApplication[]
+  
+  @@index([status])
+  @@index([postedAt])
+  @@index([employerId])
+  @@map("job_posts")
+}
+
+model JobApplication {
+  id            String            @id @default(uuid())
+  jobPostId     String            @map("job_post_id")
+  alumniId      String            @map("alumni_id")
+  
+  coverLetter   String?           @map("cover_letter")
+  resumeUrl     String            @map("resume_url")
+  
+  status        ApplicationStatus @default(PENDING)
+  appliedAt     DateTime          @default(now()) @map("applied_at")
+  
+  employerNotes String?           @map("employer_notes")
+  
+  createdAt     DateTime          @default(now()) @map("created_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
+  
+  // Relations
+  jobPost       JobPost           @relation(fields: [jobPostId], references: [id], onDelete: Cascade)
+  alumni        Alumni            @relation(fields: [alumniId], references: [id], onDelete: Cascade)
+  
+  @@unique([jobPostId, alumniId])
+  @@index([alumniId])
+  @@index([status])
+  @@map("job_applications")
+}
+
+model Donation {
+  id                    String         @id @default(uuid())
+  alumniId              String         @map("alumni_id")
+  
+  amount                Decimal        @db.Decimal(10, 2)
+  currency              String         @default("INR")
+  purpose               String
+  message               String?
+  
+  paymentId             String         @map("payment_id")
+  paymentMethod         String         @map("payment_method")
+  paymentGateway        String         @map("payment_gateway")
+  
+  status                DonationStatus @default(PENDING)
+  
+  receiptUrl            String?        @map("receipt_url")
+  receiptNumber         String?        @unique @map("receipt_number")
+  
+  taxExemptionEligible  Boolean        @default(false) @map("tax_exemption_eligible")
+  panNumber             String?        @map("pan_number")
+  
+  createdAt             DateTime       @default(now()) @map("created_at")
+  updatedAt             DateTime       @updatedAt @map("updated_at")
+  
+  // Relations
+  alumni                Alumni         @relation(fields: [alumniId], references: [id], onDelete: Cascade)
+  
+  @@index([alumniId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("donations")
+}
+
+model Event {
+  id                   String    @id @default(uuid())
+  createdBy            String    @map("created_by")
+  
+  title                String
+  description          String
+  eventType            EventType @map("event_type")
+  
+  startTime            DateTime  @map("start_time")
+  endTime              DateTime  @map("end_time")
+  timezone             String    @default("Asia/Kolkata")
+  
+  location             String
+  venueDetails         String?   @map("venue_details")
+  meetingLink          String?   @map("meeting_link")
+  
+  maxAttendees         Int?      @map("max_attendees")
+  currentAttendees     Int       @default(0) @map("current_attendees")
+  registrationDeadline DateTime? @map("registration_deadline")
+  
+  bannerUrl            String?   @map("banner_url")
+  
+  isPublished          Boolean   @default(false) @map("is_published")
+  isFeatured           Boolean   @default(false) @map("is_featured")
+  
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+  
+  // Relations
+  creator              User      @relation(fields: [createdBy], references: [id])
+  registrations        EventRegistration[]
+  
+  @@index([startTime])
+  @@index([eventType])
+  @@map("events")
+}
+
+model EventRegistration {
+  id           String             @id @default(uuid())
+  eventId      String             @map("event_id")
+  alumniId     String             @map("alumni_id")
+  
+  status       RegistrationStatus @default(CONFIRMED)
+  registeredAt DateTime           @default(now()) @map("registered_at")
+  
+  attended     Boolean            @default(false)
+  checkedInAt  DateTime?          @map("checked_in_at")
+  qrCode       String             @unique @map("qr_code")
+  
+  createdAt    DateTime           @default(now()) @map("created_at")
+  updatedAt    DateTime           @updatedAt @map("updated_at")
+  
+  // Relations
+  event        Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  alumni       Alumni             @relation(fields: [alumniId], references: [id], onDelete: Cascade)
+  
+  @@unique([eventId, alumniId])
+  @@map("event_registrations")
+}
+
+// ============================================================================
+// PHASE 2 MODELS
+// ============================================================================
+
+model SuccessStory {
+  id          String    @id @default(uuid())
+  alumniId    String    @map("alumni_id")
+  
+  title       String
+  content     String
+  category    String
+  
+  imageUrl    String?   @map("image_url")
+  videoUrl    String?   @map("video_url")
+  
+  isApproved  Boolean   @default(false) @map("is_approved")
+  isFeatured  Boolean   @default(false) @map("is_featured")
+  approvedBy  String?   @map("approved_by")
+  approvedAt  DateTime? @map("approved_at")
+  
+  viewCount   Int       @default(0) @map("view_count")
+  likeCount   Int       @default(0) @map("like_count")
+  
+  publishedAt DateTime? @map("published_at")
+  
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  
+  // Relations
+  alumni      Alumni    @relation(fields: [alumniId], references: [id], onDelete: Cascade)
+  
+  @@index([isApproved])
+  @@index([isFeatured])
+  @@map("success_stories")
+}
+
+model Connection {
+  id             String           @id @default(uuid())
+  requesterId    String           @map("requester_id")
+  recipientId    String           @map("recipient_id")
+  
+  status         ConnectionStatus @default(PENDING)
+  requestMessage String?          @map("request_message")
+  
+  createdAt      DateTime         @default(now()) @map("created_at")
+  acceptedAt     DateTime?        @map("accepted_at")
+  rejectedAt     DateTime?        @map("rejected_at")
+  
+  // Relations
+  requester      Alumni           @relation("ConnectionRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  recipient      Alumni           @relation("ConnectionRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  
+  @@unique([requesterId, recipientId])
+  @@map("connections")
+}
+
+model Message {
+  id            String    @id @default(uuid())
+  senderId      String    @map("sender_id")
+  recipientId   String    @map("recipient_id")
+  
+  content       String
+  attachmentUrl String?   @map("attachment_url")
+  
+  isRead        Boolean   @default(false) @map("is_read")
+  readAt        DateTime? @map("read_at")
+  
+  sentAt        DateTime  @default(now()) @map("sent_at")
+  
+  // Relations
+  sender        Alumni    @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  recipient     Alumni    @relation("MessageRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  
+  @@index([senderId])
+  @@index([recipientId])
+  @@index([sentAt])
+  @@map("messages")
+}
+
+// ============================================================================
+// AUDIT & SYSTEM
+// ============================================================================
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?  @map("user_id")
+  
+  action     String
+  resource   String
+  resourceId String?  @map("resource_id")
+  
+  ipAddress  String   @map("ip_address")
+  userAgent  String   @map("user_agent")
+  
+  metadata   Json     @default("{}")
+  
+  timestamp  DateTime @default(now())
+  
+  // Relations
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  
+  @@index([userId])
+  @@index([timestamp])
+  @@map("audit_logs")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum UserRole {
+  ALUMNI
+  ADMIN
+  MENTOR
+  EMPLOYER
+  STUDENT
+}
+
+enum JobType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  INTERNSHIP
+}
+
+enum ExperienceLevel {
+  ENTRY
+  MID
+  SENIOR
+}
+
+enum JobStatus {
+  ACTIVE
+  CLOSED
+  DRAFT
+}
+
+enum ApplicationStatus {
+  PENDING
+  REVIEWING
+  SHORTLISTED
+  REJECTED
+  ACCEPTED
+}
+
+enum DonationStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum EventType {
+  REUNION
+  WEBINAR
+  WORKSHOP
+  NETWORKING
+  OTHER
+}
+
+enum RegistrationStatus {
+  CONFIRMED
+  WAITLISTED
+  CANCELLED
+}
+
+enum ConnectionStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}

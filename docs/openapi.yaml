@@ -1,0 +1,921 @@
+openapi: 3.0.3
+info:
+  title: Smart Alumni Association System API
+  description: RESTful API for Government Engineering College Alumni Platform
+  version: 1.0.0
+  contact:
+    name: API Support
+    email: support@gec.edu
+
+servers:
+  - url: http://localhost:4000/api/v1
+    description: Development server
+  - url: https://staging-api.alumni.gec.edu/api/v1
+    description: Staging server
+  - url: https://api.alumni.gec.edu/api/v1
+    description: Production server
+
+tags:
+  - name: Authentication
+    description: User authentication and authorization
+  - name: Users
+    description: User profile management
+  - name: Alumni
+    description: Alumni directory and profiles
+  - name: Jobs
+    description: Job portal operations
+  - name: Donations
+    description: Donation management
+  - name: Events
+    description: Event management and registrations
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum: [alumni, admin, mentor, employer, student]
+        isVerified:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+
+    Alumni:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        fullName:
+          type: string
+        batchYear:
+          type: string
+        department:
+          type: string
+        currentCompany:
+          type: string
+          nullable: true
+        currentPosition:
+          type: string
+          nullable: true
+        location:
+          type: string
+          nullable: true
+        bio:
+          type: string
+          nullable: true
+        profilePictureUrl:
+          type: string
+          nullable: true
+        skills:
+          type: array
+          items:
+            type: string
+        isMentor:
+          type: boolean
+
+    JobPost:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        employerId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        description:
+          type: string
+        location:
+          type: string
+        jobType:
+          type: string
+          enum: [full-time, part-time, contract, internship]
+        experienceLevel:
+          type: string
+          enum: [entry, mid, senior]
+        salaryRange:
+          type: string
+          nullable: true
+        requiredSkills:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+          enum: [active, closed, draft]
+        postedAt:
+          type: string
+          format: date-time
+        viewCount:
+          type: integer
+        applicationCount:
+          type: integer
+
+    Donation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        alumniId:
+          type: string
+          format: uuid
+        amount:
+          type: number
+          format: double
+        currency:
+          type: string
+        purpose:
+          type: string
+        status:
+          type: string
+          enum: [pending, completed, failed, refunded]
+        receiptUrl:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    Event:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        description:
+          type: string
+        eventType:
+          type: string
+          enum: [reunion, webinar, workshop, networking, other]
+        startTime:
+          type: string
+          format: date-time
+        endTime:
+          type: string
+          format: date-time
+        location:
+          type: string
+        maxAttendees:
+          type: integer
+          nullable: true
+        currentAttendees:
+          type: integer
+        bannerUrl:
+          type: string
+          nullable: true
+
+    PaginatedResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+        pagination:
+          type: object
+          properties:
+            page:
+              type: integer
+            limit:
+              type: integer
+            total:
+              type: integer
+            totalPages:
+              type: integer
+
+    ApiResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: object
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+
+paths:
+  # ============================================================================
+  # AUTHENTICATION
+  # ============================================================================
+  /auth/register:
+    post:
+      tags:
+        - Authentication
+      summary: Register a new user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+                - role
+                - fullName
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 8
+                role:
+                  type: string
+                  enum: [alumni, employer]
+                fullName:
+                  type: string
+                batchYear:
+                  type: string
+                department:
+                  type: string
+                companyName:
+                  type: string
+      responses:
+        '201':
+          description: User registered successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '400':
+          description: Invalid input
+        '409':
+          description: Email already exists
+
+  /auth/login:
+    post:
+      tags:
+        - Authentication
+      summary: Login user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      accessToken:
+                        type: string
+                      refreshToken:
+                        type: string
+                      user:
+                        $ref: '#/components/schemas/User'
+        '401':
+          description: Invalid credentials
+
+  /auth/refresh-token:
+    post:
+      tags:
+        - Authentication
+      summary: Refresh access token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - refreshToken
+              properties:
+                refreshToken:
+                  type: string
+      responses:
+        '200':
+          description: Token refreshed
+        '401':
+          description: Invalid refresh token
+
+  /auth/forgot-password:
+    post:
+      tags:
+        - Authentication
+      summary: Request password reset
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        '200':
+          description: Reset email sent
+
+  /auth/reset-password:
+    post:
+      tags:
+        - Authentication
+      summary: Reset password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - token
+                - newPassword
+              properties:
+                token:
+                  type: string
+                newPassword:
+                  type: string
+                  minLength: 8
+      responses:
+        '200':
+          description: Password reset successful
+
+  # ============================================================================
+  # USERS
+  # ============================================================================
+  /users/me:
+    get:
+      tags:
+        - Users
+      summary: Get current user profile
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: User profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+    put:
+      tags:
+        - Users
+      summary: Update current user profile
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                fullName:
+                  type: string
+                currentCompany:
+                  type: string
+                currentPosition:
+                  type: string
+                location:
+                  type: string
+                bio:
+                  type: string
+                skills:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: Profile updated
+
+  /users/me/avatar:
+    post:
+      tags:
+        - Users
+      summary: Upload profile picture
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                avatar:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Avatar uploaded
+
+  # ============================================================================
+  # ALUMNI
+  # ============================================================================
+  /alumni:
+    get:
+      tags:
+        - Alumni
+      summary: List alumni with filters
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+        - name: query
+          in: query
+          schema:
+            type: string
+        - name: batchYear
+          in: query
+          schema:
+            type: string
+        - name: department
+          in: query
+          schema:
+            type: string
+        - name: company
+          in: query
+          schema:
+            type: string
+        - name: location
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Alumni list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedResponse'
+
+  /alumni/{id}:
+    get:
+      tags:
+        - Alumni
+      summary: Get alumni by ID
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Alumni details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alumni'
+
+  # ============================================================================
+  # JOBS
+  # ============================================================================
+  /jobs:
+    get:
+      tags:
+        - Jobs
+      summary: List jobs with filters
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+        - name: query
+          in: query
+          schema:
+            type: string
+        - name: location
+          in: query
+          schema:
+            type: string
+        - name: jobType
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Job list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedResponse'
+
+    post:
+      tags:
+        - Jobs
+      summary: Create job post (employer only)
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - title
+                - description
+                - location
+                - jobType
+                - experienceLevel
+              properties:
+                title:
+                  type: string
+                description:
+                  type: string
+                location:
+                  type: string
+                jobType:
+                  type: string
+                experienceLevel:
+                  type: string
+                salaryRange:
+                  type: string
+                requiredSkills:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '201':
+          description: Job created
+
+  /jobs/{id}:
+    get:
+      tags:
+        - Jobs
+      summary: Get job details
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Job details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobPost'
+
+    put:
+      tags:
+        - Jobs
+      summary: Update job (employer only)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Job updated
+
+    delete:
+      tags:
+        - Jobs
+      summary: Delete job (employer only)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Job deleted
+
+  /jobs/{id}/apply:
+    post:
+      tags:
+        - Jobs
+      summary: Apply to job (alumni only)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - resume
+              properties:
+                resume:
+                  type: string
+                  format: binary
+                coverLetter:
+                  type: string
+      responses:
+        '201':
+          description: Application submitted
+
+  /applications/me:
+    get:
+      tags:
+        - Jobs
+      summary: Get my applications (alumni)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Application list
+
+  # ============================================================================
+  # DONATIONS
+  # ============================================================================
+  /donations:
+    post:
+      tags:
+        - Donations
+      summary: Create donation
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - amount
+                - currency
+                - purpose
+              properties:
+                amount:
+                  type: number
+                currency:
+                  type: string
+                purpose:
+                  type: string
+                message:
+                  type: string
+                panNumber:
+                  type: string
+      responses:
+        '201':
+          description: Donation created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      paymentUrl:
+                        type: string
+
+  /donations/me:
+    get:
+      tags:
+        - Donations
+      summary: Get my donation history
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Donation list
+
+  /donations/{id}/receipt:
+    get:
+      tags:
+        - Donations
+      summary: Download receipt
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Receipt PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+
+  /donations/webhook:
+    post:
+      tags:
+        - Donations
+      summary: Payment gateway webhook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Webhook processed
+
+  # ============================================================================
+  # EVENTS
+  # ============================================================================
+  /events:
+    get:
+      tags:
+        - Events
+      summary: List events
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: eventType
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Event list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedResponse'
+
+    post:
+      tags:
+        - Events
+      summary: Create event (admin only)
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - title
+                - description
+                - eventType
+                - startTime
+                - endTime
+                - location
+              properties:
+                title:
+                  type: string
+                description:
+                  type: string
+                eventType:
+                  type: string
+                startTime:
+                  type: string
+                  format: date-time
+                endTime:
+                  type: string
+                  format: date-time
+                location:
+                  type: string
+                maxAttendees:
+                  type: integer
+      responses:
+        '201':
+          description: Event created
+
+  /events/{id}:
+    get:
+      tags:
+        - Events
+      summary: Get event details
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Event details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+
+  /events/{id}/register:
+    post:
+      tags:
+        - Events
+      summary: Register for event
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Registration successful
+
+  /events/{id}/attendees:
+    get:
+      tags:
+        - Events
+      summary: Get event attendees (admin only)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Attendee list
